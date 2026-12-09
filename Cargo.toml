@@ -10,7 +10,7 @@ license = "LGPL-3.0"
 
 [workspace.lints.clippy]
 pedantic = { level = "deny", priority = -1 }
-missing-errors-doc = "allow"
+missing_errors_doc = "allow"
 nursery = { level = "deny", priority = -1 }
 
 [profile.release]
