@@ -47,6 +47,12 @@ struct Args {
         help = "Size of client internal read/write buffer"
     )]
     buffer_size: usize,
+    #[clap(
+        default_value = "0",
+        long,
+        help = "Request file to be opened with O_DIRECT flag with buffer aligned at given multiple"
+    )]
+    direct: usize,
     #[cfg(feature = "hash")]
     #[clap(long, help = "Compute and send the hash of file content")]
     hash: bool,
@@ -63,7 +69,7 @@ struct Args {
     ignore: Option<regex::Regex>,
     #[clap(
         long,
-        help = "Recurse in given directory. If false, send each top-level directory all at 
+        help = "Recurse in given directory. If false, send each top-level directory all at
 once. If true, recurse and send files as they are found."
     )]
     recursive: bool,
@@ -113,6 +119,7 @@ fn main() {
     let config = lidi_clients::file::Config {
         diode,
         buffer_size: args.buffer_size,
+        direct: args.direct,
         #[cfg(feature = "hash")]
         hash: args.hash,
         max_files: args.max_files,

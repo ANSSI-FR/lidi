@@ -8,6 +8,8 @@ use std::net;
 #[cfg(feature = "unix")]
 use std::os::unix;
 #[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::{
     fs,
@@ -355,17 +357,24 @@ where
         header.file_length
     );
 
-    let mut file = fs::OpenOptions::new()
-        .read(false)
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(file_path)?;
+    let mut file = fs::OpenOptions::new();
+
+    file.read(false).write(true).create(true).truncate(true);
+
+    #[cfg(unix)]
+    let file = {
+        if config.direct != 0 {
+            file.custom_flags(libc::O_DIRECT);
+        }
+        file
+    };
+
+    let mut file = file.open(file_path)?;
 
     log::debug!("setting mode to {}", header.info.mode);
     set_file_mode(&file, header.info.mode)?;
 
-    let mut buffer = vec![0; config.buffer_size];
+    let mut buffer = super::aligned_zeroed_buffer(config);
     let mut cursor = 0;
     let mut remaining = usize::try_from(header.file_length)?;
 
