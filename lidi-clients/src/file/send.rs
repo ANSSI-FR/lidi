@@ -523,7 +523,7 @@ where
 
 fn send_file_aux<D>(
     config: &file::Config<crate::DiodeSend>,
-    mut diode: &mut D,
+    diode: &mut D,
     file_path: &path::Path,
     base_dir: Option<&path::Path>,
     metadata: &fs::Metadata,
@@ -559,7 +559,7 @@ where
         file_length: metadata.len(),
     });
 
-    message.serialize_to(&mut diode)?;
+    message.serialize_to(diode)?;
 
     let mut buffer = super::aligned_zeroed_buffer(config);
     let mut cursor = 0;
@@ -597,7 +597,7 @@ where
                     hash: 0,
                 };
 
-                footer.serialize_to(&mut diode)?;
+                footer.serialize_to(diode)?;
 
                 diode.flush()?;
                 return Ok(total);
