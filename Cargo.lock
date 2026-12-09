@@ -713,14 +713,14 @@ dependencies = [
 
 [[package]]
 name = "lidi-bindings"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "lidi-clients",
 ]
 
 [[package]]
 name = "lidi-clients"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "aligned-vec",
  "clap",
@@ -738,7 +738,7 @@ dependencies = [
 
 [[package]]
 name = "lidi-command-utils"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "clap",
  "libc",
@@ -755,14 +755,14 @@ dependencies = [
 
 [[package]]
 name = "lidi-protocol"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "raptorq",
 ]
 
 [[package]]
 name = "lidi-receive"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "crossbeam-channel",
  "crossbeam-deque",
@@ -777,7 +777,7 @@ dependencies = [
 
 [[package]]
 name = "lidi-send"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "crossbeam-channel",
  "crossbeam-deque",
