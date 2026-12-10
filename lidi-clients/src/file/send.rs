@@ -543,7 +543,7 @@ where
 
     #[cfg(unix)]
     let file = {
-        if config.direct != 0 {
+        if config.direct {
             file.custom_flags(libc::O_DIRECT);
         }
         file
@@ -561,7 +561,7 @@ where
 
     message.serialize_to(diode)?;
 
-    let mut buffer = super::aligned_zeroed_buffer(config);
+    let mut buffer = super::aligned_zeroed_buffer(config, &file);
     let mut cursor = 0;
     let mut total = 0;
 

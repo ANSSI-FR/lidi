@@ -33,8 +33,8 @@ lidi-file-send can actually send files or directories. Sending directories with 
              Path to Unix socket to connect to lidi-send
          --buffer-size <bytes>
              Size of client internal read/write buffer [default: 4194304]
-         --direct <alignment>
-             Request file to be opened with O_align flag with buffer aligned at given multiple [default: 0]
+         --direct
+             Request file to be opened with O_DIRECT flag
          --hash
              Compute and send the hash of file content
          --delete
@@ -81,8 +81,8 @@ The ``--watch`` mode keeps lidi-dir-send running after sending the content, to w
              Path to Unix socket to connect to lidi-send
          --buffer-size <bytes>
              Size of client internal read/write buffer [default: 4194304]
-         --direct <alignment>
-             Request file to be opened with O_align flag with buffer aligned at given multiple [default: 0]
+         --direct
+             Request file to be opened with O_DIRECT flag
          --hash
              Compute and send the hash of file content
          --max-files <max_files>
@@ -108,10 +108,10 @@ Receiving files
 
    Receive file(s) sent by lidi-file-send through lidi.
 
-   Usage: lidi-file-receive [OPTIONS] <--from-tcp <ip:port>|--from-tls <ip:port>|--from-unix <path>> [OUTPUT_alignORY]
+   Usage: lidi-file-receive [OPTIONS] <--from-tcp <ip:port>|--from-tls <ip:port>|--from-unix <path>> [OUTPUT_DIRECTORY]
 
    Arguments:
-     [OUTPUT_alignORY]  Output directory [default: .]
+     [OUTPUT_DIRECTORY]  Output directory [default: .]
 
    Options:
          --log-level <Off|Error|Warn|Info|Debug|Trace>
@@ -126,8 +126,8 @@ Receiving files
              Path of Unix socket to accept Unix connections from lidi-receive
          --buffer-size <bytes>
              Size of client write buffer [default: 4194304]
-         --direct <alignment>
-             Request file to be opened with O_align flag with buffer aligned at given multiple [default: 0]
+         --direct
+             Request file to be opened with O_DIRECT flag
          --hash
              Verify the hash of file content
          --max-files <max_files>

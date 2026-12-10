@@ -60,13 +60,8 @@ struct Args {
         help = "Size of client write buffer"
     )]
     buffer_size: usize,
-    #[clap(
-        default_value = "0",
-        value_name = "alignment",
-        long,
-        help = "Request file to be opened with O_DIRECT flag with buffer aligned at given multiple"
-    )]
-    direct: usize,
+    #[clap(long, help = "Request file to be opened with O_DIRECT flag")]
+    direct: bool,
     #[cfg(feature = "hash")]
     #[clap(long, help = "Verify the hash of file content")]
     hash: bool,

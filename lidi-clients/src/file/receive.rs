@@ -363,7 +363,7 @@ where
 
     #[cfg(unix)]
     let file = {
-        if config.direct != 0 {
+        if config.direct {
             file.custom_flags(libc::O_DIRECT);
         }
         file
@@ -374,7 +374,7 @@ where
     log::debug!("setting mode to {}", header.info.mode);
     set_file_mode(&file, header.info.mode)?;
 
-    let mut buffer = super::aligned_zeroed_buffer(config);
+    let mut buffer = super::aligned_zeroed_buffer(config, &file);
     let mut cursor = 0;
     let mut remaining = usize::try_from(header.file_length)?;
 
@@ -398,7 +398,15 @@ where
                     if let Some(hasher) = hasher.as_mut() {
                         hasher.update(&buffer[..cursor]);
                     }
-                    file.write_all(&buffer[..cursor])?;
+                    if config.direct {
+                        // Need to write the complete buffer
+                        // Padding with 0
+                        // Will truncate file later
+                        buffer[cursor..].fill(0);
+                        file.write_all(&buffer)?;
+                    } else {
+                        file.write_all(&buffer[..cursor])?;
+                    }
                 }
 
                 file.flush()?;
@@ -412,6 +420,11 @@ where
                         usize::try_from(header.file_length)?,
                         received,
                     )));
+                }
+
+                #[cfg(unix)]
+                if config.direct {
+                    file.set_len(header.file_length)?;
                 }
 
                 #[allow(unused_variables)]
