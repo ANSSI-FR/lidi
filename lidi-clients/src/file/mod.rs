@@ -41,11 +41,11 @@ fn aligned_zeroed_buffer<D>(
                 align = DEFAULT_ALIGNMENT;
             }
         }
-    }
 
-    if align != 0 && !align.is_power_of_two() {
-        align = align.next_power_of_two();
-        log::warn!("changing buffer alignment to {align} (next power of 2)");
+        if !align.is_power_of_two() {
+            align = align.next_power_of_two();
+            log::warn!("changing buffer alignment to {align} (next power of 2)");
+        }
     }
 
     let mut res = aligned_vec::AVec::new(align);
