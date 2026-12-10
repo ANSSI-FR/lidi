@@ -409,8 +409,6 @@ where
                     }
                 }
 
-                file.flush()?;
-
                 let received = usize::try_from(header.file_length)? - remaining;
 
                 if remaining != 0 {
