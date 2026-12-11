@@ -283,6 +283,9 @@ fn send_file_thread(
 
         if let Err(e) = send_entry(config, path.as_path(), base_dir) {
             log::error!("failed to send file {}: {e}", path.display());
+            if let Ok(split_path) = get_split_path(&path, base_dir) {
+                file::try_move_to_quarantine(config, &split_path, false);
+            }
         }
 
         count += 1;
@@ -356,7 +359,13 @@ pub fn send_files(
     base_dir: Option<&path::Path>,
 ) -> Result<(), file::Error> {
     for path in paths {
-        send_entry(config, path.as_path(), base_dir)?;
+        if let Err(e) = send_entry(config, path.as_path(), base_dir) {
+            log::error!("failed to send file {}: {e}", path.display());
+            if let Ok(split_path) = get_split_path(&path, base_dir) {
+                file::try_move_to_quarantine(config, &split_path, false);
+            }
+            return Err(e);
+        }
     }
     Ok(())
 }
@@ -609,35 +618,48 @@ where
     }
 }
 
-fn path_to_vec(
-    mut file_path: &path::Path,
+fn get_split_path(
+    file_path: &path::Path,
     base_dir: Option<&path::Path>,
-) -> Result<Vec<String>, file::Error> {
+) -> Result<file::SplitPath, file::Error> {
     Ok(if let Some(base_dir) = base_dir {
-        let mut paths: Vec<String> = vec![];
-        file_path = file_path.strip_prefix(base_dir).map_err(|_| {
+        let rel_path = file_path.strip_prefix(base_dir).map_err(|_| {
             file::Error::Other(format!(
                 "file {} is not in {}",
                 file_path.display(),
                 base_dir.display()
             ))
         })?;
-        for path in file_path.components() {
-            paths.push(path.as_os_str().to_os_string().into_string().map_err(|_| {
-                file::Error::Other(String::from("conversion from OsString to String failed"))
-            })?);
+        file::SplitPath {
+            base_dir: base_dir.to_owned(),
+            relative_path: rel_path.to_owned(),
         }
-        paths
     } else {
-        vec![
-            file_path
+        file::SplitPath {
+            base_dir: file_path.parent().map_or_default(path::Path::to_path_buf),
+            relative_path: file_path
                 .file_name()
-                .ok_or_else(|| file::Error::Other(String::from("unwrap of file_name failed")))?
-                .to_os_string()
-                .into_string()
-                .map_err(|_| {
-                    file::Error::Other(String::from("conversion from OsString to String failed"))
-                })?,
-        ]
+                .ok_or_else(|| {
+                    file::Error::Other(format!(
+                        "cannot determine file name of {}",
+                        file_path.display(),
+                    ))
+                })?
+                .into(),
+        }
     })
+}
+
+fn path_to_vec(
+    file_path: &path::Path,
+    base_dir: Option<&path::Path>,
+) -> Result<Vec<String>, file::Error> {
+    let split_path = get_split_path(file_path, base_dir)?;
+    let mut paths: Vec<String> = vec![];
+    for path in split_path.relative_path.components() {
+        paths.push(path.as_os_str().to_os_string().into_string().map_err(|_| {
+            file::Error::Other(String::from("conversion from OsString to String failed"))
+        })?);
+    }
+    Ok(paths)
 }

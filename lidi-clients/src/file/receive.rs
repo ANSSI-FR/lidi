@@ -95,6 +95,27 @@ struct CompletedTransfer {
     path: path::PathBuf,
 }
 
+/// Struct containing an [`Error`] and the path of the file that was being
+/// received while the error occurred
+///
+/// [`Error`]: crate::file::Error
+struct ErrorWithPath {
+    pub error: file::Error,
+    pub path: Option<file::SplitPath>,
+}
+
+impl<T> From<T> for ErrorWithPath
+where
+    T: Into<file::Error>,
+{
+    fn from(e: T) -> Self {
+        Self {
+            error: e.into(),
+            path: None,
+        }
+    }
+}
+
 /// # Errors
 ///
 /// Will return `Err` if `output_dir` is not a directory.
@@ -167,7 +188,12 @@ fn receive_tcp_loop<'a>(
                 transfer.path.display(),
                 transfer.size
             ),
-            Err(e) => log::error!("failed to receive file or directory: {e}"),
+            Err(e) => {
+                log::error!("failed to receive file or directory: {}", e.error);
+                if let Some(path) = e.path {
+                    file::try_move_to_quarantine(config, &path, true);
+                }
+            }
         });
     }
 }
@@ -195,7 +221,12 @@ fn receive_tls_loop<'a>(
                 transfer.path.display(),
                 transfer.size
             ),
-            Err(e) => log::error!("failed to receive file or directory: {e}"),
+            Err(e) => {
+                log::error!("failed to receive file or directory: {}", e.error);
+                if let Some(path) = e.path {
+                    file::try_move_to_quarantine(config, &path, true);
+                }
+            }
         });
     }
 }
@@ -228,7 +259,12 @@ fn receive_unix_loop<'a>(
                 transfer.path.display(),
                 transfer.size
             ),
-            Err(e) => log::error!("failed to receive file or directory: {e}"),
+            Err(e) => {
+                log::error!("failed to receive file or directory: {}", e.error);
+                if let Some(path) = e.path {
+                    file::try_move_to_quarantine(config, &path, true);
+                }
+            }
         });
     }
 }
@@ -237,7 +273,7 @@ fn receive_message<D>(
     config: &file::Config<crate::DiodeReceive>,
     mut diode: D,
     output_dir: &path::Path,
-) -> Result<CompletedTransfer, file::Error>
+) -> Result<CompletedTransfer, ErrorWithPath>
 where
     D: Read,
 {
@@ -245,54 +281,44 @@ where
         file::protocol::Message::StartDirTransfer(info) => {
             let relative_path = path::PathBuf::from_iter(&info.path);
             let tmp_path = get_writing_path(config, output_dir, &relative_path)?;
-            receive_messages_in_dir(config, &mut diode, &tmp_path)
+            receive_messages_in_dir(config, &mut diode, &tmp_path.to_absolute())
                 .and_then(|size| {
                     Ok(CompletedTransfer {
                         size,
                         entry_type: EntryType::Directory,
-                        path: move_to_final_path(config, &tmp_path, output_dir, &relative_path)?,
+                        path: move_to_final_path(config, &tmp_path, output_dir)?,
                     })
                 })
-                .inspect_err(|_| {
-                    if let Err(remove_err) = fs::remove_dir_all(&tmp_path)
-                        && remove_err.kind() != io::ErrorKind::NotFound
-                    {
-                        log::warn!(
-                            "failed to remove incomplete directory \"{}\": {remove_err}",
-                            tmp_path.display()
-                        );
-                    }
+                .map_err(|e| ErrorWithPath {
+                    error: e,
+                    path: Some(tmp_path),
                 })
         }
         file::protocol::Message::FileEntry(header) => {
             let relative_path = path::PathBuf::from_iter(&header.info.path);
             let tmp_path = get_writing_path(config, output_dir, &relative_path)?;
-            receive_file(config, &mut diode, &tmp_path, &header)
+            receive_file(config, &mut diode, &tmp_path.to_absolute(), &header)
                 .and_then(|size| {
                     Ok(CompletedTransfer {
                         size: size as u64,
                         entry_type: EntryType::File,
-                        path: move_to_final_path(config, &tmp_path, output_dir, &relative_path)?,
+                        path: move_to_final_path(config, &tmp_path, output_dir)?,
                     })
                 })
-                .inspect_err(|_| {
-                    if let Err(remove_err) = fs::remove_file(&tmp_path)
-                        && remove_err.kind() != io::ErrorKind::NotFound
-                    {
-                        log::warn!(
-                            "failed to remove incomplete file \"{}\": {remove_err}",
-                            tmp_path.display()
-                        );
-                    }
+                .map_err(|e| ErrorWithPath {
+                    error: e,
+                    path: Some(tmp_path),
                 })
         }
         file::protocol::Message::EndDirTransfer => Err(file::Error::Other(
             "invalid \"End directory transfer\" message: no directory transfer in progress"
                 .to_owned(),
-        )),
+        )
+        .into()),
         file::protocol::Message::DirEntry(_) => Err(file::Error::Other(
             "invalid \"Dir entry\" message: no directory transfer in progress".to_owned(),
-        )),
+        )
+        .into()),
     }
 }
 
@@ -300,7 +326,7 @@ fn get_writing_path(
     config: &file::Config<crate::DiodeReceive>,
     output_dir: &path::Path,
     relative_path: &path::Path,
-) -> Result<path::PathBuf, file::Error> {
+) -> Result<file::SplitPath, file::Error> {
     // Create in the tmp dir if configured, else directly in the output dir
     let base_dir = config
         .tmp_dir
@@ -310,23 +336,25 @@ fn get_writing_path(
     // We want to overwrite files in the temp dir even if config.overwrite == false
     let overwrite = config.overwrite || config.tmp_dir.is_some();
     check_overwrite(&tmp_path, overwrite)?;
-    Ok(tmp_path)
+    Ok(file::SplitPath {
+        base_dir: base_dir.to_owned(),
+        relative_path: relative_path.to_owned(),
+    })
 }
 
 fn move_to_final_path(
     config: &file::Config<crate::DiodeReceive>,
-    tmp_path: &path::Path,
+    tmp_path: &file::SplitPath,
     output_dir: &path::Path,
-    relative_path: &path::Path,
 ) -> Result<path::PathBuf, file::Error> {
     // move from tmp dir to output dir if configured as so
     if config.tmp_dir.is_some() {
-        let final_dest = output_dir.join(relative_path);
+        let final_dest = output_dir.join(&tmp_path.relative_path);
         check_overwrite(&final_dest, config.overwrite)?;
-        fs::rename(tmp_path, &final_dest)?;
+        fs::rename(tmp_path.to_absolute(), &final_dest)?;
         return Ok(final_dest);
     }
-    Ok(tmp_path.to_owned())
+    Ok(tmp_path.to_absolute())
 }
 
 fn check_overwrite(path: &path::Path, overwrite: bool) -> Result<(), file::Error> {

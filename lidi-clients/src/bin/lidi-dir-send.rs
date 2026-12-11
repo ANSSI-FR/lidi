@@ -77,6 +77,19 @@ once. If true, recurse and send files as they are found."
     static_watch: bool,
     #[clap(long, help = "Delete files after sending")]
     delete: bool,
+    #[clap(
+        long,
+        help = "Directory where to move in-flight file when an error occurs",
+        value_name = "directory"
+    )]
+    quarantine: Option<path::PathBuf>,
+    #[clap(
+        long,
+        help = "Pattern used to rename files sent in quarantine. Can include {filename} and {timestamp}.",
+        value_name = "pattern",
+        requires = "quarantine"
+    )]
+    quarantine_rename: Option<String>,
     #[clap(help = "Directory containing files to send")]
     dir: path::PathBuf,
 }
@@ -125,6 +138,8 @@ fn main() {
         static_watch: args.static_watch,
         tls: args.tls,
         delete: args.delete,
+        quarantine: args.quarantine,
+        quarantine_rename: args.quarantine_rename,
     };
 
     if let Err(e) = lidi_clients::file::send::send_dir(&config, args.dir.as_path()) {

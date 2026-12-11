@@ -45,6 +45,8 @@ pub unsafe extern "C" fn diode_new_config(
         static_watch: false,
         delete: false,
         tls: lidi_clients::Tls::default(),
+        quarantine: None,
+        quarantine_rename: None,
     });
     Box::into_raw(config)
 }
@@ -136,6 +138,8 @@ pub unsafe extern "C" fn diode_receive_files(
         static_watch: false,
         delete: config.delete,
         tls: config.tls.clone(),
+        quarantine: None,
+        quarantine_rename: None,
     };
 
     if ptr_odir.is_null() {
