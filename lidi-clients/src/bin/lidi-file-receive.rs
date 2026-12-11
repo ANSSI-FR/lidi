@@ -27,6 +27,8 @@ struct Listeners {
 
 #[derive(clap::Args)]
 struct WriteOptions {
+    #[clap(long, help = "Open files with O_DIRECT flag")]
+    direct: bool,
     #[clap(long, help = "Overwrite existing files")]
     overwrite: bool,
     #[clap(
@@ -60,8 +62,6 @@ struct Args {
         help = "Size of client write buffer"
     )]
     buffer_size: usize,
-    #[clap(long, help = "Request file to be opened with O_DIRECT flag")]
-    direct: bool,
     #[cfg(feature = "hash")]
     #[clap(long, help = "Verify the hash of file content")]
     hash: bool,
@@ -164,7 +164,7 @@ fn main() {
     let config = lidi_clients::file::Config {
         diode,
         buffer_size: args.buffer_size,
-        direct: args.direct,
+        direct: args.write_options.direct,
         #[cfg(feature = "hash")]
         hash: args.hash,
         max_files: args.max_files,

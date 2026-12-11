@@ -46,8 +46,6 @@ struct Args {
         help = "Size of client internal read/write buffer"
     )]
     buffer_size: usize,
-    #[clap(long, help = "Request file to be opened with O_DIRECT flag")]
-    direct: bool,
     #[cfg(feature = "hash")]
     #[clap(long, help = "Compute and send the hash of file content")]
     hash: bool,
@@ -91,7 +89,7 @@ fn main() {
     let config = lidi_clients::file::Config {
         diode,
         buffer_size: args.buffer_size,
-        direct: args.direct,
+        direct: false,
         #[cfg(feature = "hash")]
         hash: args.hash,
         max_files: 0,

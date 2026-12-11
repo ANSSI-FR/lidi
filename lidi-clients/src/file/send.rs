@@ -10,8 +10,6 @@ use std::net;
 #[cfg(feature = "unix")]
 use std::os::unix;
 #[cfg(unix)]
-use std::os::unix::fs::OpenOptionsExt;
-#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::{
     collections, fs,
@@ -537,19 +535,11 @@ where
         return Err(file::Error::Other(String::from("not a file")));
     }
 
-    let mut file = fs::OpenOptions::new();
-
-    file.read(true).write(false).create(false);
-
-    #[cfg(unix)]
-    let file = {
-        if config.direct {
-            file.custom_flags(libc::O_DIRECT);
-        }
-        file
-    };
-
-    let mut file = file.open(file_path)?;
+    let mut file = fs::OpenOptions::new()
+        .read(true)
+        .write(false)
+        .create(false)
+        .open(file_path)?;
 
     let message = file::protocol::Message::FileEntry(file::protocol::FileHeader {
         info: file::protocol::EntryInfo {
@@ -561,7 +551,7 @@ where
 
     message.serialize_to(diode)?;
 
-    let mut buffer = super::aligned_zeroed_buffer(config, &file);
+    let mut buffer = vec![0u8; config.buffer_size];
     let mut cursor = 0;
     let mut total = 0;
 

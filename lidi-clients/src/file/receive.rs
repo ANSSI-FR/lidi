@@ -8,6 +8,8 @@ use std::net;
 #[cfg(feature = "unix")]
 use std::os::unix;
 #[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
+#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
@@ -16,6 +18,54 @@ use std::{
     io::{self, Read, Write},
     path, thread,
 };
+
+#[cfg(unix)]
+const DEFAULT_ALIGNMENT: usize = 4096;
+
+fn aligned_zeroed_buffer<D>(
+    config: &super::Config<D>,
+    file: &fs::File,
+) -> aligned_vec::AVec<u8, aligned_vec::RuntimeAlign> {
+    let mut align = 0;
+
+    #[cfg(unix)]
+    if config.direct {
+        match file
+            .metadata()
+            .map(|md| md.blksize())
+            .map_err(|e| e.to_string())
+            .and_then(|block_size| usize::try_from(block_size).map_err(|e| e.to_string()))
+        {
+            Ok(block_size) => {
+                log::debug!("aligning buffer to filesystem block size == {block_size}");
+                align = block_size;
+            }
+            Err(e) => {
+                log::warn!(
+                    "failed to get filesystem block size: {e}, defaulting to {DEFAULT_ALIGNMENT}"
+                );
+                align = DEFAULT_ALIGNMENT;
+            }
+        }
+
+        if !align.is_power_of_two() {
+            align = align.next_power_of_two();
+            log::warn!("changing buffer alignment to {align} (next power of 2)");
+        }
+    }
+
+    let mut res = aligned_vec::AVec::new(align);
+
+    let mut buffer_size = config.buffer_size;
+
+    if align != 0 && !buffer_size.is_multiple_of(align) {
+        buffer_size = buffer_size.next_multiple_of(align);
+        log::warn!("changing buffer size to {buffer_size} (a multiple of {align})");
+    }
+
+    res.resize(buffer_size, 0);
+    res
+}
 
 /// Applies the transferred Unix permission bits to `path`. A no-op on platforms without a
 /// POSIX permission model (e.g. Windows).
@@ -362,11 +412,8 @@ where
     file.read(false).write(true).create(true).truncate(true);
 
     #[cfg(unix)]
-    let file = {
-        if config.direct {
-            file.custom_flags(libc::O_DIRECT);
-        }
-        file
+    if config.direct {
+        file.custom_flags(libc::O_DIRECT);
     };
 
     let mut file = file.open(file_path)?;
@@ -374,7 +421,7 @@ where
     log::debug!("setting mode to {}", header.info.mode);
     set_file_mode(&file, header.info.mode)?;
 
-    let mut buffer = super::aligned_zeroed_buffer(config, &file);
+    let mut buffer = aligned_zeroed_buffer(config, &file);
     let mut cursor = 0;
     let mut remaining = usize::try_from(header.file_length)?;
 
@@ -400,8 +447,7 @@ where
                     }
                     if config.direct {
                         // Need to write the complete buffer
-                        // Padding with 0
-                        // Will truncate file later
+                        // Padding with 0, truncate file later
                         buffer[cursor..].fill(0);
                         file.write_all(&buffer)?;
                     } else {
@@ -412,8 +458,6 @@ where
                 let received = usize::try_from(header.file_length)? - remaining;
 
                 if remaining != 0 {
-                    log::debug!("expected file size = {}", header.file_length);
-                    log::debug!("received file size = {received}");
                     return Err(file::Error::Diode(file::protocol::Error::InvalidFileSize(
                         usize::try_from(header.file_length)?,
                         received,
@@ -430,8 +474,6 @@ where
                 #[cfg(feature = "hash")]
                 if let Some(hasher) = hasher.as_mut() {
                     let hash = hasher.finalize();
-                    log::debug!("expected hash = {}", footer.hash);
-                    log::debug!("computed hash = {hash}");
                     if footer.hash != hash {
                         return Err(file::Error::Diode(file::protocol::Error::InvalidHash(
                             hash,
@@ -448,11 +490,14 @@ where
                     cursor += nread;
                     continue;
                 }
+
                 #[cfg(feature = "hash")]
                 if let Some(hasher) = hasher.as_mut() {
                     hasher.update(&buffer);
                 }
+
                 file.write_all(&buffer)?;
+
                 cursor = 0;
             }
         }

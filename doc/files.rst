@@ -33,8 +33,6 @@ lidi-file-send can actually send files or directories. Sending directories with 
              Path to Unix socket to connect to lidi-send
          --buffer-size <bytes>
              Size of client internal read/write buffer [default: 4194304]
-         --direct
-             Request file to be opened with O_DIRECT flag
          --hash
              Compute and send the hash of file content
          --delete
@@ -81,8 +79,6 @@ The ``--watch`` mode keeps lidi-dir-send running after sending the content, to w
              Path to Unix socket to connect to lidi-send
          --buffer-size <bytes>
              Size of client internal read/write buffer [default: 4194304]
-         --direct
-             Request file to be opened with O_DIRECT flag
          --hash
              Compute and send the hash of file content
          --max-files <max_files>

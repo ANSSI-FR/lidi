@@ -2,9 +2,7 @@
 
 #[cfg(feature = "tls")]
 use crate::tls;
-#[cfg(unix)]
-use std::os::unix::fs::MetadataExt;
-use std::{fmt, fs, io, num, path};
+use std::{fmt, io, num, path};
 
 /// On-the-wire framing of the file transfer protocol.
 pub mod protocol;
@@ -12,54 +10,6 @@ pub mod protocol;
 pub mod receive;
 /// Sending side of the file (and directory) transfer protocol.
 pub mod send;
-
-#[cfg(unix)]
-const DEFAULT_ALIGNMENT: usize = 4096;
-
-fn aligned_zeroed_buffer<D>(
-    config: &Config<D>,
-    file: &fs::File,
-) -> aligned_vec::AVec<u8, aligned_vec::RuntimeAlign> {
-    let mut align = 0;
-
-    #[cfg(unix)]
-    if config.direct {
-        match file
-            .metadata()
-            .map(|md| md.blksize())
-            .map_err(|e| e.to_string())
-            .and_then(|block_size| usize::try_from(block_size).map_err(|e| e.to_string()))
-        {
-            Ok(block_size) => {
-                log::debug!("aligning buffer to filesystem block size == {block_size}");
-                align = block_size;
-            }
-            Err(e) => {
-                log::warn!(
-                    "failed to get filesystem block size: {e}, defaulting to {DEFAULT_ALIGNMENT}"
-                );
-                align = DEFAULT_ALIGNMENT;
-            }
-        }
-
-        if !align.is_power_of_two() {
-            align = align.next_power_of_two();
-            log::warn!("changing buffer alignment to {align} (next power of 2)");
-        }
-    }
-
-    let mut res = aligned_vec::AVec::new(align);
-
-    let mut buffer_size = config.buffer_size;
-
-    if align != 0 && !buffer_size.is_multiple_of(align) {
-        buffer_size = buffer_size.next_multiple_of(align);
-        log::warn!("changing buffer size to {buffer_size} (a multiple of {align})");
-    }
-
-    res.resize(buffer_size, 0);
-    res
-}
 
 /// Configuration of a file transfer client, parameterized by the diode connection type `D`
 /// ([`crate::DiodeSend`] when sending, [`crate::DiodeReceive`] when receiving).
@@ -69,7 +19,7 @@ pub struct Config<D> {
     pub diode: D,
     /// Size in bytes of the client read/write buffer.
     pub buffer_size: usize,
-    /// Request direct I/O (`libc::O_DIRECT`) with buffer aligned at given address.
+    /// Open files with `O_DIRECT` flag (receiving only).
     pub direct: bool,
     /// Compute (sending) or verify (receiving) the hash of file content.
     #[cfg(feature = "hash")]
