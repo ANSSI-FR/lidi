@@ -58,7 +58,7 @@ def before_all(context):
 # function called before each test: initialize context with default values
 def before_scenario(context, _feature):
     # test temp dir
-    context.base_dir="/dev/shm/lidi"
+    context.base_dir=os.getenv("LIDI_TEST_DIR", "/dev/shm/lidi")
     
     if not os.path.isdir(context.base_dir):
         os.mkdir(context.base_dir)

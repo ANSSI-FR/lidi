@@ -35,7 +35,8 @@ def md5sum(filename, blocksize=65536):
             h.update(block)
     return h.hexdigest()
 
-def create_file(context, filename, size):
+
+def create_file(context, filename, size, xattr=None):
     """Create a file with specified size using Python."""
     file_size = parse_human_size(size)
 
@@ -47,6 +48,9 @@ def create_file(context, filename, size):
             chunk = os.urandom(chunk_size)
             f.write(chunk)
             remaining -= chunk_size
+        if xattr:
+            key, value = xattr
+            os.setxattr(filename, key, value.encode())
 
     # Verify file exists and has correct size
     if not os.path.exists(filename):
@@ -83,7 +87,7 @@ def store_file_info(context, filename):
 
     context.files[name] = { 'size': file_size, 'hash': file_hash, 'path': filename }
 
-def wait_for_file(context, dir, name, seconds, expect_file=True):
+def wait_for_file(context, dir, name, seconds, expect_file=True, check_content=True):
     """Wait for a file to be received with content verification."""
     # Get info about the file
     info = context.files[os.path.basename(name)]
@@ -100,7 +104,7 @@ def wait_for_file(context, dir, name, seconds, expect_file=True):
     for _ in range(timeout_milliseconds):
         try:
             stat = os.stat(filename)
-            if stat.st_size != file_size:
+            if check_content and stat.st_size != file_size:
                 # File incomplete, wait for more data
                 time.sleep(0.001)
                 continue
@@ -110,16 +114,17 @@ def wait_for_file(context, dir, name, seconds, expect_file=True):
             continue
 
         # File size matches, compute hash to verify content
-        try:
-            file_content_hash = md5sum(filename)
-        except Exception:
-            # Hash computation failed, file might still be writing
-            time.sleep(0.001)
-            continue
-        
-        # Verify hash matches
-        if file_content_hash != file_hash:
-            raise Exception(f'File content hash mismatch for {name}: expected {file_hash}, got {file_content_hash}')
+        if check_content:
+            try:
+                file_content_hash = md5sum(filename)
+            except Exception:
+                # Hash computation failed, file might still be writing
+                time.sleep(0.001)
+                continue
+
+            # Verify hash matches
+            if file_content_hash != file_hash:
+                raise Exception(f'File content hash mismatch for {name}: expected {file_hash}, got {file_content_hash}')
 
         # File received and verified
         if expect_file:
@@ -132,19 +137,20 @@ def wait_for_file(context, dir, name, seconds, expect_file=True):
     if expect_file:
         raise Exception(f'File {filename} not received')
 
-def test_file(context, dir, name, seconds):
+def test_file(context, dir, name, seconds, check_content=True):
     """Test that a file is received."""
-    wait_for_file(context, dir, name, seconds, expect_file=True)
+    wait_for_file(context, dir, name, seconds, expect_file=True, check_content=check_content)
 
 def test_no_file(context, dir, name, seconds):
     """Test that a file is not received."""
     wait_for_file(context, dir, name, seconds, expect_file=False)
 
-def create_and_copy_file(context, name, size):
+
+def create_and_copy_file(context, name, size, xattr=None):
     """Create a file and copy it to the send directory."""
     send_dir = context.send_dir
     filename = os.path.join(send_dir, name)
-    create_file(context, filename, size)
+    create_file(context, filename, size, xattr=xattr)
 
 def create_and_copy_multiple_files(context, files, size):
     """Create multiple files and copy them to the send directory."""
@@ -183,7 +189,7 @@ def create_test_dir_in_place(context, name, size):
     create_file(context, file_c, size)
 
 
-def create_and_move_test_dir(context, name, size):
+def create_and_move_test_dir(context, name, size, xattr=False):
     """Create a dir hierarchy and move it to the send directory.
     The hierarchy contains an empty and a non-empty dir, + an empty and a non-empty file.
     One of the files and one of the dirs start with a dot to test ignore rules.
@@ -200,12 +206,20 @@ def create_and_move_test_dir(context, name, size):
     os.makedirs(dir_bb)
     create_file(context, file_aa, "0B")
     create_file(context, file_c, size)
+    if xattr:
+        os.setxattr(tmpname, "user.test_xattrs", "root".encode())
+        os.setxattr(dir_a, "user.test_xattrs", "dir A".encode())
+        os.setxattr(file_aa, "user.test_xattrs", "file AA".encode())
+        os.setxattr(dir_bb, "user.test_xattrs", "dir BB".encode())
+        os.setxattr(file_c, "user.test_xattrs", "file .C".encode())
     os.rename(tmpname, destname)
 
 
-def wait_for_dir(context, name, seconds, expect_dir):
+def wait_for_dir(context, name, seconds, expect_dir, base_dir=None, check_content=True, check_xattr=False):
     """Wait for a directory to be received and verify its content"""
-    path = os.path.join(context.receive_dir, name)
+    if base_dir is None:
+        base_dir = context.receive_dir
+    path = os.path.join(base_dir, name)
 
     timeout_seconds = int(seconds)
     timeout_milliseconds = timeout_seconds * 1000
@@ -220,12 +234,25 @@ def wait_for_dir(context, name, seconds, expect_dir):
 
         dir_a = os.path.join(path, ".A")
         dir_bb = os.path.join(path, "B", "BB")
-        if (not os.path.isdir(dir_a)
-                or not os.path.isdir(dir_bb)):
-            raise Exception(f'Missing a dir in {path}')
+        file_aa = os.path.join(dir_a, "AA")
+        file_c = os.path.join(path, ".C")
+        if check_content:
+            if (not os.path.isdir(dir_a)
+                    or not os.path.isdir(dir_bb)):
+                raise Exception(f'Missing a dir in {path}')
+            wait_for_file(context, dir_a, "AA", 0, True)
+            wait_for_file(context, path, ".C", 0, True)
 
-        wait_for_file(context, dir_a, "AA", 0, True)
-        wait_for_file(context, path, ".C", 0, True)
+        if check_xattr:
+            ok = True
+            ok &= os.getxattr(path, "user.test_xattrs").decode() == "root"
+            ok &= os.getxattr(dir_a, "user.test_xattrs").decode() == "dir A"
+            ok &= os.getxattr(file_aa, "user.test_xattrs").decode() == "file AA"
+            ok &= os.getxattr(dir_bb, "user.test_xattrs").decode() == "dir BB"
+            ok &= os.getxattr(file_c, "user.test_xattrs").decode() == "file .C"
+            if not ok:
+                raise AssertionError(f'xattrs not preserved in {path}')
+
         return
 
     if expect_dir:

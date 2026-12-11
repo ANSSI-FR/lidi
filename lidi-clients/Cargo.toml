@@ -3,9 +3,18 @@ name = "lidi-clients"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies.aligned-vec]
+version = "0"
+default-features = false
+features = [ "std" ]
+
+[target.'cfg(unix)'.dependencies.xattr]
+version = "1"
 
 [dependencies.clap]
 version = "4"
@@ -63,6 +72,9 @@ version = "2"
 optional = true
 default-features = false
 features = [ "std", "xxhash3_128" ]
+
+[dependencies.chrono]
+version = "0"
 
 [features]
 default = [ "hash", "inotify", "log4rs", "tcp", "tls", "unix" ]

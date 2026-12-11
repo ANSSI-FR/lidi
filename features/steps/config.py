@@ -48,21 +48,25 @@ def build_lidi_config(context, udp_port, log_config, side='both'):
 
     # TLS send endpoint configuration
     send_tls_enabled = getattr(context, 'tls_send_enabled', False)
+    send_unix_socket = getattr(context, 'send_unix_socket', '')
     send_flush = getattr(context, 'tcp_send_flush', False)
-    send_proto = 'tls' if send_tls_enabled else 'tcp'
+    send_proto = 'tls' if send_tls_enabled else 'unix' if send_unix_socket else 'tcp'
     send_opts = getattr(context, 'tls_send_endpoint_opts', '')
+    send_addr = send_unix_socket if send_unix_socket else f'127.0.0.1:{context.tcp_send_port}'
     if send_opts:
         opts = f'{send_opts},flush=true' if send_flush else send_opts
-        send_endpoint = f'{send_proto}[{opts}]:127.0.0.1:{context.tcp_send_port}'
+        send_endpoint = f'{send_proto}[{opts}]:{send_addr}'
     elif send_flush:
-        send_endpoint = f'{send_proto}[flush=true]:127.0.0.1:{context.tcp_send_port}'
+        send_endpoint = f'{send_proto}[flush=true]:{send_addr}'
     else:
-        send_endpoint = f'{send_proto}:127.0.0.1:{context.tcp_send_port}'
+        send_endpoint = f'{send_proto}:{send_addr}'
 
     # TLS receive endpoint configuration
     receive_tls_enabled = getattr(context, 'tls_receive_enabled', False)
-    receive_proto = 'tls' if receive_tls_enabled else 'tcp'
-    receive_endpoint = f'{receive_proto}[hash={str(hash_val).lower()},flush={str(flush).lower()}]:127.0.0.1:{context.tcp_receive_port}'
+    receive_unix_socket = getattr(context, 'receive_unix_socket', '')
+    receive_proto = 'tls' if receive_tls_enabled else 'unix' if receive_unix_socket else 'tcp'
+    receive_addr = receive_unix_socket if receive_unix_socket else f'127.0.0.1:{context.tcp_receive_port}'
+    receive_endpoint = f'{receive_proto}[hash={str(hash_val).lower()},flush={str(flush).lower()}]:{receive_addr}'
 
     # Build receive section dynamically to handle optional abort_timeout
     udp_receive_mode = getattr(context, 'udp_receive_mode', 'mmsg')
@@ -254,6 +258,12 @@ def build_lidi_receive_file_command(context):
     if getattr(context, 'receive_file_overwrite', False):
         lidi_receive_file_command.append('--overwrite')
 
+    if hasattr(context, 'quarantine_receiver'):
+        lidi_receive_file_command.extend(['--quarantine', context.quarantine_receiver])
+
+    if getattr(context, 'quarantine_rename', False):
+        lidi_receive_file_command.extend(['--quarantine-rename', 'renamed_{timestamp}_{filename}'])
+
     return lidi_receive_file_command
 
 
@@ -288,6 +298,15 @@ def build_lidi_send_dir_command(context,
     if static:
         lidi_send_dir_command += ['--static']
 
+    if hasattr(context, 'quarantine_sender'):
+        lidi_send_dir_command += ['--quarantine', context.quarantine_sender]
+
+    if getattr(context, 'quarantine_rename', False):
+        lidi_send_dir_command += ['--quarantine-rename', 'renamed_{timestamp}_{filename}']
+
+    if getattr(context, 'preserve_xattrs', False):
+        lidi_send_dir_command += ['--xattr']
+
     lidi_send_dir_command += [context.send_dir]
     
     return lidi_send_dir_command
@@ -314,6 +333,15 @@ def build_lidi_send_file_command(context, filename):
         # Use override value if provided, otherwise use default
         log_config = getattr(context, 'log_config_override', None) or context.log_config_lidi_send_file
         base_command.extend(['--log-config', log_config])
+
+    if hasattr(context, 'quarantine_sender'):
+        base_command.extend(['--quarantine', context.quarantine_sender])
+
+    if getattr(context, 'quarantine_rename', False):
+        base_command.extend(['--quarantine-rename', 'renamed_{timestamp}_{filename}'])
+
+    if getattr(context, 'preserve_xattrs', False):
+        base_command.append('--xattr')
 
     # Convert filename to list if needed
     if isinstance(filename, list):

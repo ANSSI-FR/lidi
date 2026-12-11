@@ -33,6 +33,7 @@ pub unsafe extern "C" fn diode_new_config(
     let config = Box::new(clients::file::Config {
         diode: clients::DiodeSend::Tcp(socket_addr),
         buffer_size: buffer_size as usize,
+        direct: false,
         #[cfg(feature = "hash")]
         hash: false,
         max_files: 0,
@@ -43,7 +44,10 @@ pub unsafe extern "C" fn diode_new_config(
         watch: false,
         static_watch: false,
         delete: false,
+        xattr: false,
         tls: lidi_clients::Tls::default(),
+        quarantine: None,
+        quarantine_rename: None,
     });
     Box::into_raw(config)
 }
@@ -123,6 +127,7 @@ pub unsafe extern "C" fn diode_receive_files(
             from_unix,
         },
         buffer_size: config.buffer_size,
+        direct: false,
         #[cfg(feature = "hash")]
         hash: false,
         max_files: 0,
@@ -133,7 +138,10 @@ pub unsafe extern "C" fn diode_receive_files(
         watch: false,
         static_watch: false,
         delete: config.delete,
+        xattr: false,
         tls: config.tls.clone(),
+        quarantine: None,
+        quarantine_rename: None,
     };
 
     if ptr_odir.is_null() {

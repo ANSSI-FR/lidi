@@ -283,6 +283,9 @@ fn send_file_thread(
 
         if let Err(e) = send_entry(config, path.as_path(), base_dir) {
             log::error!("failed to send file {}: {e}", path.display());
+            if let Ok(split_path) = get_split_path(&path, base_dir) {
+                file::try_move_to_quarantine(config, &split_path, false);
+            }
         }
 
         count += 1;
@@ -356,7 +359,13 @@ pub fn send_files(
     base_dir: Option<&path::Path>,
 ) -> Result<(), file::Error> {
     for path in paths {
-        send_entry(config, path.as_path(), base_dir)?;
+        if let Err(e) = send_entry(config, path.as_path(), base_dir) {
+            log::error!("failed to send file {}: {e}", path.display());
+            if let Ok(split_path) = get_split_path(&path, base_dir) {
+                file::try_move_to_quarantine(config, &split_path, false);
+            }
+            return Err(e);
+        }
     }
     Ok(())
 }
@@ -486,6 +495,7 @@ where
     let start_msg = file::protocol::Message::StartDirTransfer(file::protocol::EntryInfo {
         path: path_to_vec(path, base_dir)?,
         mode: entry_mode(metadata),
+        xattrs: read_xattrs(config, path)?,
     });
     start_msg.serialize_to(&mut diode)?;
 
@@ -497,6 +507,7 @@ where
             let message = file::protocol::Message::DirEntry(file::protocol::EntryInfo {
                 path: path_to_vec(entry_path, Some(path))?,
                 mode: entry_mode(metadata),
+                xattrs: read_xattrs(config, entry_path)?,
             });
             message.serialize_to(&mut diode)?;
         } else if metadata.file_type().is_file() {
@@ -521,7 +532,7 @@ where
 
 fn send_file_aux<D>(
     config: &file::Config<crate::DiodeSend>,
-    mut diode: &mut D,
+    diode: &mut D,
     file_path: &path::Path,
     base_dir: Option<&path::Path>,
     metadata: &fs::Metadata,
@@ -545,13 +556,14 @@ where
         info: file::protocol::EntryInfo {
             path: path_to_vec(file_path, base_dir)?,
             mode: entry_mode(metadata),
+            xattrs: read_xattrs(config, file_path)?,
         },
         file_length: metadata.len(),
     });
 
-    message.serialize_to(&mut diode)?;
+    message.serialize_to(diode)?;
 
-    let mut buffer = vec![0; config.buffer_size];
+    let mut buffer = vec![0u8; config.buffer_size];
     let mut cursor = 0;
     let mut total = 0;
 
@@ -587,7 +599,7 @@ where
                     hash: 0,
                 };
 
-                footer.serialize_to(&mut diode)?;
+                footer.serialize_to(diode)?;
 
                 diode.flush()?;
                 return Ok(total);
@@ -609,35 +621,86 @@ where
     }
 }
 
-fn path_to_vec(
-    mut file_path: &path::Path,
+fn get_split_path(
+    file_path: &path::Path,
     base_dir: Option<&path::Path>,
-) -> Result<Vec<String>, file::Error> {
+) -> Result<file::SplitPath, file::Error> {
     Ok(if let Some(base_dir) = base_dir {
-        let mut paths: Vec<String> = vec![];
-        file_path = file_path.strip_prefix(base_dir).map_err(|_| {
+        let rel_path = file_path.strip_prefix(base_dir).map_err(|_| {
             file::Error::Other(format!(
                 "file {} is not in {}",
                 file_path.display(),
                 base_dir.display()
             ))
         })?;
-        for path in file_path.components() {
-            paths.push(path.as_os_str().to_os_string().into_string().map_err(|_| {
-                file::Error::Other(String::from("conversion from OsString to String failed"))
-            })?);
+        file::SplitPath {
+            base_dir: base_dir.to_owned(),
+            relative_path: rel_path.to_owned(),
         }
-        paths
     } else {
-        vec![
-            file_path
+        file::SplitPath {
+            base_dir: file_path
+                .parent()
+                .map(path::Path::to_path_buf)
+                .unwrap_or_default(),
+            relative_path: file_path
                 .file_name()
-                .ok_or_else(|| file::Error::Other(String::from("unwrap of file_name failed")))?
-                .to_os_string()
-                .into_string()
-                .map_err(|_| {
-                    file::Error::Other(String::from("conversion from OsString to String failed"))
-                })?,
-        ]
+                .ok_or_else(|| {
+                    file::Error::Other(format!(
+                        "cannot determine file name of {}",
+                        file_path.display(),
+                    ))
+                })?
+                .into(),
+        }
     })
+}
+
+fn path_to_vec(
+    file_path: &path::Path,
+    base_dir: Option<&path::Path>,
+) -> Result<Vec<String>, file::Error> {
+    let split_path = get_split_path(file_path, base_dir)?;
+    let mut paths: Vec<String> = vec![];
+    for path in split_path.relative_path.components() {
+        paths.push(path.as_os_str().to_os_string().into_string().map_err(|_| {
+            file::Error::Other(String::from("conversion from OsString to String failed"))
+        })?);
+    }
+    Ok(paths)
+}
+
+/// Reads the user extended attributes of a file or directory. Always returns an
+/// empty vector on platforms without xattrs (e.g. Windows).
+#[cfg(unix)]
+fn read_xattrs(
+    config: &file::Config<crate::DiodeSend>,
+    path: &path::Path,
+) -> Result<Vec<(String, Vec<u8>)>, file::Error> {
+    if !config.xattr {
+        return Ok(vec![]);
+    }
+    let mut res = vec![];
+    for key in xattr::list(path)? {
+        // preserve only user xattrs (we cannot restore other types of xattrs)
+        if key.to_str().is_none_or(|s| !s.starts_with("user.")) {
+            continue;
+        }
+        let Some(value) = xattr::get(path, &key)? else {
+            continue;
+        };
+        let Ok(key_str) = key.into_string() else {
+            continue;
+        };
+        res.push((key_str, value));
+    }
+    Ok(res)
+}
+
+#[cfg(not(unix))]
+fn read_xattrs(
+    config: &file::Config<crate::DiodeSend>,
+    path: &path::Path,
+) -> Result<Vec<(String, Vec<u8>)>, file::Error> {
+    Ok(vec![])
 }

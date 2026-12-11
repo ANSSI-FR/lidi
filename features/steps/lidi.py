@@ -30,7 +30,7 @@ import psutil
 import subprocess
 import time
 from features.steps.config import build_lidi_send_dir_command, build_lidi_send_file_command, build_lidi_receive_command, build_lidi_receive_file_command, build_lidi_send_command, build_network_simulator_command
-from features.steps.file import create_file
+from features.steps.file import create_file, wait_for_file
 from features.steps.tc_shaper import TcUdpShaper
 from features.steps.utils import stop_process, nice
 
@@ -157,7 +157,16 @@ def start_lidi_send(context, capture_output=False):
         context.proc_lidi_send = subprocess.Popen(lidi_send_command)
 
     timeout = 30.0 if getattr(context, 'valgrind_send', False) else 5.0
-    wait_for_port_bound(context.tcp_send_port, tcp=True, timeout=timeout, proc=context.proc_lidi_send)
+
+    if getattr(context, "send_unix_socket", ''):
+        # wait for the socket file to be created
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if os.path.exists(context.send_unix_socket):
+                break
+            time.sleep(0.02)
+    else:
+        wait_for_port_bound(context.tcp_send_port, tcp=True, timeout=timeout, proc=context.proc_lidi_send)
 
     poll = context.proc_lidi_send.poll()
     if poll is not None:
@@ -201,7 +210,7 @@ def stop_lidi_graceful(process, timeout=60):
         process.wait()
     return process.returncode
 
-def start_diode(context):
+def start_diode(context, with_file = True):
     """Start the complete lidi system with network simulation if needed."""
     network_simulator_command = build_network_simulator_command(context)
 
@@ -209,7 +218,8 @@ def start_diode(context):
         context.proc_network = subprocess.Popen(network_simulator_command)
         wait_for_port_bound(5000, tcp=False)
 
-    start_lidi_file_receive(context)
+    if with_file:
+        start_lidi_file_receive(context)
     start_lidi_receive(context)
     start_lidi_send(context)
 
@@ -284,12 +294,13 @@ def send_file_command(context, filename, background=False):
         context.proc_lidi_send_file = subprocess.Popen(lidi_send_file_command)
         # No assert needed here, Popen always returns a valid object
 
-def send_file(context, name, size, background=False):
+
+def send_file(context, name, size, background=False, xattr=None):
     """Send a file with specified name and size."""
     name = name.strip('"')
     # Create file in send directory
     filename = os.path.join(context.send_dir, name)
-    create_file(context, filename, size)
+    create_file(context, filename, size, xattr=xattr)
 
     # Send it (using buffer size of 8192 to limit bursts & packet drops)
     send_file_command(context, filename, background)

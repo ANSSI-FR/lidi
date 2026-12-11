@@ -20,9 +20,8 @@ impl lidi_receive::ClientLifecycle for Lifecycle {
     ) -> Result<(), lidi_receive::Error> {
         if ok {
             process::exit(0);
-        } else {
-            process::exit(1);
         }
+        process::exit(1);
     }
 }
 

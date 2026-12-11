@@ -51,8 +51,25 @@ struct Args {
     hash: bool,
     #[clap(long, help = "Delete files after sending")]
     delete: bool,
+    #[clap(
+        long,
+        help = "Preserve extended attributes on transferred files and directories"
+    )]
+    xattr: bool,
     #[clap(flatten)]
     tls: lidi_clients::Tls,
+    #[clap(
+        long,
+        help = "Directory where to move in-flight file when an error occurs"
+    )]
+    quarantine: Option<path::PathBuf>,
+    #[clap(
+        long,
+        help = "Pattern used to rename files sent in quarantine. Can include {filename} and {timestamp}.",
+        value_name = "pattern",
+        requires = "quarantine"
+    )]
+    quarantine_rename: Option<String>,
     #[clap(help = "Files to send")]
     files: Vec<path::PathBuf>,
 }
@@ -89,6 +106,7 @@ fn main() {
     let config = lidi_clients::file::Config {
         diode,
         buffer_size: args.buffer_size,
+        direct: false,
         #[cfg(feature = "hash")]
         hash: args.hash,
         max_files: 0,
@@ -99,11 +117,13 @@ fn main() {
         watch: false,
         tls: args.tls,
         delete: args.delete,
+        xattr: args.xattr,
         static_watch: false,
+        quarantine: args.quarantine,
+        quarantine_rename: args.quarantine_rename,
     };
 
-    if let Err(e) = lidi_clients::file::send::send_files(&config, args.files, None) {
-        log::error!("{e}");
+    if lidi_clients::file::send::send_files(&config, args.files, None).is_err() {
         std::process::exit(1);
     }
 }

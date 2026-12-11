@@ -27,11 +27,13 @@ struct Listeners {
 
 #[derive(clap::Args)]
 struct WriteOptions {
+    #[clap(long, help = "Open files with O_DIRECT flag")]
+    direct: bool,
     #[clap(long, help = "Overwrite existing files")]
     overwrite: bool,
     #[clap(
         long,
-        help = "Directory where to store files during their transfer.",
+        help = "Directory where to store files during their transfer",
         long_help = "Directory where to store files during their transfer, before being moved to the
 output directory. Allows to detect the end of file transfers without using
 inotify, and to avoid having incomplete files in the output directory."
@@ -76,6 +78,19 @@ struct Args {
     tls: lidi_clients::Tls,
     #[clap(long, help = "Chroot in output directory before receiving files")]
     chroot: bool,
+    #[clap(
+        long,
+        conflicts_with = "chroot",
+        help = "Directory where to move in-flight file when an error occurs"
+    )]
+    quarantine: Option<path::PathBuf>,
+    #[clap(
+        long,
+        help = "Pattern used to rename files sent in quarantine. Can include {filename} and {timestamp}",
+        value_name = "pattern",
+        requires = "quarantine"
+    )]
+    quarantine_rename: Option<String>,
     #[clap(default_value = ".", help = "Output directory")]
     output_directory: path::PathBuf,
 }
@@ -162,6 +177,7 @@ fn main() {
     let config = lidi_clients::file::Config {
         diode,
         buffer_size: args.buffer_size,
+        direct: args.write_options.direct,
         #[cfg(feature = "hash")]
         hash: args.hash,
         max_files: args.max_files,
@@ -173,6 +189,9 @@ fn main() {
         static_watch: false,
         tls: args.tls,
         delete: false,
+        xattr: false,
+        quarantine: args.quarantine,
+        quarantine_rename: args.quarantine_rename,
     };
 
     let output_directory = chroot_output_directory(args.chroot, args.output_directory);
