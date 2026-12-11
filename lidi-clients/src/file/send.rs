@@ -639,7 +639,10 @@ fn get_split_path(
         }
     } else {
         file::SplitPath {
-            base_dir: file_path.parent().map_or_default(path::Path::to_path_buf),
+            base_dir: file_path
+                .parent()
+                .map(path::Path::to_path_buf)
+                .unwrap_or_default(),
             relative_path: file_path
                 .file_name()
                 .ok_or_else(|| {
