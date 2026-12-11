@@ -1,4 +1,4 @@
-use crate::file::{self, EntryType};
+use crate::file::{self, EntryType, protocol};
 #[cfg(feature = "hash")]
 use crate::hash;
 #[cfg(feature = "tls")]
@@ -71,6 +71,7 @@ fn aligned_zeroed_buffer<D>(
 /// POSIX permission model (e.g. Windows).
 #[cfg(unix)]
 fn set_path_mode(path: &path::Path, mode: u32) -> io::Result<()> {
+    log::debug!("setting mode to {mode}");
     fs::set_permissions(path, fs::Permissions::from_mode(mode))
 }
 #[cfg(not(unix))]
@@ -82,10 +83,26 @@ fn set_path_mode(_path: &path::Path, _mode: u32) -> io::Result<()> {
 /// a POSIX permission model (e.g. Windows).
 #[cfg(unix)]
 fn set_file_mode(file: &fs::File, mode: u32) -> io::Result<()> {
+    log::debug!("setting mode to {mode}");
     file.set_permissions(fs::Permissions::from_mode(mode))
 }
 #[cfg(not(unix))]
 fn set_file_mode(_file: &fs::File, _mode: u32) -> io::Result<()> {
+    Ok(())
+}
+
+/// Applies the transferred Unix extended attributes. A no-op on platforms
+/// without xattrs (e.g. Windows).
+#[cfg(unix)]
+fn set_xattrs(path: &path::Path, xattrs: &[(String, Vec<u8>)]) -> Result<(), file::Error> {
+    log::debug!("setting {} xattrs", xattrs.len());
+    for (key, val) in xattrs {
+        xattr::set(path, key, val)?;
+    }
+    Ok(())
+}
+#[cfg(not(unix))]
+fn set_xattrs(_path: &path::Path, _xattrs: &[(String, Vec<u8>)]) -> Result<(), file::Error> {
     Ok(())
 }
 
@@ -281,7 +298,7 @@ where
         file::protocol::Message::StartDirTransfer(info) => {
             let relative_path = path::PathBuf::from_iter(&info.path);
             let tmp_path = get_writing_path(config, output_dir, &relative_path)?;
-            receive_messages_in_dir(config, &mut diode, &tmp_path.to_absolute())
+            receive_messages_in_dir(config, &mut diode, &tmp_path.to_absolute(), &info)
                 .and_then(|size| {
                     Ok(CompletedTransfer {
                         size,
@@ -387,12 +404,15 @@ fn receive_messages_in_dir<D>(
     config: &file::Config<crate::DiodeReceive>,
     mut diode: D,
     dir_path: &path::Path,
+    info: &protocol::EntryInfo,
 ) -> Result<u64, file::Error>
 where
     D: Read,
 {
     log::info!("receiving directory \"{}\"", dir_path.display());
     fs::create_dir(dir_path)?;
+    set_xattrs(dir_path, &info.xattrs)?;
+    set_path_mode(dir_path, info.mode)?;
 
     let mut total_size = 0;
     loop {
@@ -413,6 +433,7 @@ where
                 log::info!("receiving subdirectory \"{}\"", rel_path.display());
                 let subdir = dir_path.join(rel_path);
                 fs::create_dir(&subdir)?;
+                set_xattrs(&subdir, &info.xattrs)?;
                 set_path_mode(&subdir, info.mode)?;
             }
         }
@@ -446,8 +467,8 @@ where
 
     let mut file = file.open(file_path)?;
 
-    log::debug!("setting mode to {}", header.info.mode);
     set_file_mode(&file, header.info.mode)?;
+    set_xattrs(file_path, &header.info.xattrs)?;
 
     let mut buffer = aligned_zeroed_buffer(config, &file);
     let mut cursor = 0;

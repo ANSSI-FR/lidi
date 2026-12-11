@@ -1668,7 +1668,7 @@ def step_check_valgrind_receive(context):
 @given('a TOML config file is created with the following content')
 def step_create_toml_config_multiline(context):
     """Create a TOML config file from multiline text."""
-    config_content = context.text
+    config_content = context.text.replace("{BASE_DIR}", context.base_dir)
     config_path = os.path.join(context.base_dir, "test_config.toml")
     with open(config_path, "w") as f:
         f.write(config_content)
@@ -3532,3 +3532,46 @@ def step_check_quarantine(context, file_type, file, side, seconds):
         wait_for_dir(context, file, seconds, True, base_dir=quar, check_content=False)
     else:
         test_file(context, quar, file, seconds, check_content=False)
+
+
+# ---------------------------------------------------------------------------
+# lidi-dir-send and lidi-file-send xattrs preservation tests
+# ---------------------------------------------------------------------------
+@given('lidi-file-send and lidi-dir-send are configured to preserve xattrs')
+def step_configure_receive_file_overwrite(context):
+    context.preserve_xattrs = True
+
+
+@when('lidi-file-send file {name} with xattr {key}={value}')
+def step_send_file(context, name, key, value):
+    send_file(context, name, '1KB', xattr=(key, value))
+
+
+@when(u'we copy a file {name} with xattr {key}={value}')
+def step_impl(context, name, key, value):
+    create_and_copy_file(context, name, '1KB', xattr=(key, value))
+
+
+@then('file {path} {has} xattr {key}={expected_value} in output directory')
+def step_impl(context, path, has, key, expected_value):
+    expect_present = has.strip() == "has"
+    full_path = os.path.join(context.receive_dir, path)
+    try:
+        actual_value = os.getxattr(full_path, key).decode()
+    except OSError:
+        actual_value = None
+
+    if expect_present and actual_value != expected_value:
+        raise Exception(f'xattr "{key}" not preserved: expected {expected_value}, got {actual_value}')
+    elif not expect_present and actual_value is not None:
+        raise Exception(f'xattr "{key}" present while it should not')
+
+
+@when('we move a directory {name} with xattrs in the input directory')
+def step_move_dir(context, name):
+    create_and_move_test_dir(context, name, "1KB", xattr=True)
+
+
+@then('lidi-file-receive dir {name} in {seconds} seconds with same xattrs')
+def step_check_receive_dir(context, name, seconds):
+    wait_for_dir(context, name, seconds, True, check_xattr=True)

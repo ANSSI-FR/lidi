@@ -294,12 +294,13 @@ def send_file_command(context, filename, background=False):
         context.proc_lidi_send_file = subprocess.Popen(lidi_send_file_command)
         # No assert needed here, Popen always returns a valid object
 
-def send_file(context, name, size, background=False):
+
+def send_file(context, name, size, background=False, xattr=None):
     """Send a file with specified name and size."""
     name = name.strip('"')
     # Create file in send directory
     filename = os.path.join(context.send_dir, name)
-    create_file(context, filename, size)
+    create_file(context, filename, size, xattr=xattr)
 
     # Send it (using buffer size of 8192 to limit bursts & packet drops)
     send_file_command(context, filename, background)

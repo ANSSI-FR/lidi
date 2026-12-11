@@ -12,6 +12,9 @@ pub enum Error {
     InvalidHash(u128, u128),
     FilePathTooLong,
     PathNameTooLong,
+    TooManyXattrs,
+    XattrNameTooLong,
+    XattrValueTooLong,
     InvalidMessage(u8),
 }
 
@@ -24,6 +27,9 @@ impl fmt::Display for Error {
             Self::InvalidHash(h1, h2) => write!(fmt, "invalid hash: {h1:x} != {h2:x}"),
             Self::FilePathTooLong => write!(fmt, "file path too long"),
             Self::PathNameTooLong => write!(fmt, "path name too long"),
+            Self::TooManyXattrs => write!(fmt, "too many extended attributes"),
+            Self::XattrNameTooLong => write!(fmt, "extended attribute name is too long"),
+            Self::XattrValueTooLong => write!(fmt, "extended attribute value is too long"),
             Self::InvalidMessage(v) => write!(fmt, "unknown message {v}"),
         }
     }
@@ -92,6 +98,7 @@ impl Message {
 pub(crate) struct EntryInfo {
     pub(crate) path: Vec<String>,
     pub(crate) mode: u32,
+    pub(crate) xattrs: Vec<(String, Vec<u8>)>,
 }
 
 impl EntryInfo {
@@ -107,6 +114,19 @@ impl EntryInfo {
         }
 
         w.write_all(&self.mode.to_le_bytes())?;
+
+        let xattrs_len = u16::try_from(self.xattrs.len()).map_err(|_| Error::TooManyXattrs)?;
+        w.write_all(&xattrs_len.to_le_bytes())?;
+        for (key, value) in &self.xattrs {
+            let key_bytes = key.as_bytes();
+            let key_len = u8::try_from(key_bytes.len()).map_err(|_| Error::XattrNameTooLong)?;
+            w.write_all(&key_len.to_le_bytes())?;
+            w.write_all(key_bytes)?;
+            let value_len = u16::try_from(value.len()).map_err(|_| Error::XattrValueTooLong)?;
+            w.write_all(&value_len.to_le_bytes())?;
+            w.write_all(value)?;
+        }
+
         Ok(())
     }
 
@@ -132,9 +152,32 @@ impl EntryInfo {
         let mut mode = [0u8; 4];
         r.read_exact(&mut mode)?;
         let mode = u32::from_le_bytes(mode);
+
+        let mut xattrs_len = [0u8; 2];
+        r.read_exact(&mut xattrs_len)?;
+        let xattrs_len = u16::from_le_bytes(xattrs_len);
+        let mut xattrs = vec![];
+        for _ in 0..xattrs_len {
+            let mut key_len = [0u8; 1];
+            r.read_exact(&mut key_len)?;
+            let key_len = u8::from_le_bytes(key_len);
+            let mut key_bytes = vec![0; key_len as usize];
+            r.read_exact(&mut key_bytes)?;
+            let key = String::from_utf8(key_bytes)?;
+
+            let mut value_len = [0u8; 2];
+            r.read_exact(&mut value_len)?;
+            let value_len = u16::from_le_bytes(value_len);
+            let mut value = vec![0; value_len as usize];
+            r.read_exact(&mut value)?;
+
+            xattrs.push((key, value));
+        }
+
         Ok(Self {
             path: file_path,
             mode,
+            xattrs,
         })
     }
 }

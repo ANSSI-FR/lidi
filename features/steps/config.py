@@ -304,6 +304,9 @@ def build_lidi_send_dir_command(context,
     if getattr(context, 'quarantine_rename', False):
         lidi_send_dir_command += ['--quarantine-rename', 'renamed_{timestamp}_{filename}']
 
+    if getattr(context, 'preserve_xattrs', False):
+        lidi_send_dir_command += ['--xattr']
+
     lidi_send_dir_command += [context.send_dir]
     
     return lidi_send_dir_command
@@ -336,6 +339,9 @@ def build_lidi_send_file_command(context, filename):
 
     if getattr(context, 'quarantine_rename', False):
         base_command.extend(['--quarantine-rename', 'renamed_{timestamp}_{filename}'])
+
+    if getattr(context, 'preserve_xattrs', False):
+        base_command.append('--xattr')
 
     # Convert filename to list if needed
     if isinstance(filename, list):

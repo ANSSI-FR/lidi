@@ -82,7 +82,7 @@ Feature: TLS encryption between lidi-file-send / lidi-send and lidi-receive / li
       max_clients = 2
 
       [send.tls]
-      key = "/dev/shm/lidi/pki/server.key.pem"
+      key = "{BASE_DIR}/pki/server.key.pem"
       certificate = "/nonexistent/path/server.cert.pem"
 
       [send]
@@ -104,7 +104,7 @@ Feature: TLS encryption between lidi-file-send / lidi-send and lidi-receive / li
 
       [send.tls]
       key = "/nonexistent/path/server.key.pem"
-      certificate = "/dev/shm/lidi/pki/server.cert.pem"
+      certificate = "{BASE_DIR}/pki/server.cert.pem"
 
       [send]
       to = "127.0.0.1"
@@ -124,8 +124,8 @@ Feature: TLS encryption between lidi-file-send / lidi-send and lidi-receive / li
       max_clients = 2
 
       [send.tls]
-      key = "/dev/shm/lidi/pki/client.key.pem"
-      certificate = "/dev/shm/lidi/pki/server.cert.pem"
+      key = "{BASE_DIR}/pki/client.key.pem"
+      certificate = "{BASE_DIR}/pki/server.cert.pem"
 
       [send]
       to = "127.0.0.1"
@@ -145,8 +145,8 @@ Feature: TLS encryption between lidi-file-send / lidi-send and lidi-receive / li
       max_clients = 2
 
       [send.tls]
-      key = "/dev/shm/lidi/pki/server.key.pem"
-      certificate = "/dev/shm/lidi/pki/server.cert.pem"
+      key = "{BASE_DIR}/pki/server.key.pem"
+      certificate = "{BASE_DIR}/pki/server.cert.pem"
       ca = "/nonexistent/path/ca.cert.pem"
 
       [send]
@@ -167,8 +167,8 @@ Feature: TLS encryption between lidi-file-send / lidi-send and lidi-receive / li
       max_clients = 2
 
       [send.tls]
-      key = "/dev/shm/lidi/pki/server.key.pem"
-      certificate = "/dev/shm/lidi/pki/server.cert.pem"
+      key = "{BASE_DIR}/pki/server.key.pem"
+      certificate = "{BASE_DIR}/pki/server.cert.pem"
       ciphers = "NOT_A_VALID_CIPHER"
 
       [send]
@@ -189,8 +189,8 @@ Feature: TLS encryption between lidi-file-send / lidi-send and lidi-receive / li
       max_clients = 2
 
       [send.tls]
-      key = "/dev/shm/lidi/pki/server.key.pem"
-      certificate = "/dev/shm/lidi/pki/server.cert.pem"
+      key = "{BASE_DIR}/pki/server.key.pem"
+      certificate = "{BASE_DIR}/pki/server.cert.pem"
       tls_min = "tls1_3"
 
       [send]

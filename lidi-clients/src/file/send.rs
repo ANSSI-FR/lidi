@@ -495,6 +495,7 @@ where
     let start_msg = file::protocol::Message::StartDirTransfer(file::protocol::EntryInfo {
         path: path_to_vec(path, base_dir)?,
         mode: entry_mode(metadata),
+        xattrs: read_xattrs(config, path)?,
     });
     start_msg.serialize_to(&mut diode)?;
 
@@ -506,6 +507,7 @@ where
             let message = file::protocol::Message::DirEntry(file::protocol::EntryInfo {
                 path: path_to_vec(entry_path, Some(path))?,
                 mode: entry_mode(metadata),
+                xattrs: read_xattrs(config, entry_path)?,
             });
             message.serialize_to(&mut diode)?;
         } else if metadata.file_type().is_file() {
@@ -554,6 +556,7 @@ where
         info: file::protocol::EntryInfo {
             path: path_to_vec(file_path, base_dir)?,
             mode: entry_mode(metadata),
+            xattrs: read_xattrs(config, file_path)?,
         },
         file_length: metadata.len(),
     });
@@ -662,4 +665,39 @@ fn path_to_vec(
         })?);
     }
     Ok(paths)
+}
+
+/// Reads the user extended attributes of a file or directory. Always returns an
+/// empty vector on platforms without xattrs (e.g. Windows).
+#[cfg(unix)]
+fn read_xattrs(
+    config: &file::Config<crate::DiodeSend>,
+    path: &path::Path,
+) -> Result<Vec<(String, Vec<u8>)>, file::Error> {
+    if !config.xattr {
+        return Ok(vec![]);
+    }
+    let mut res = vec![];
+    for key in xattr::list(path)? {
+        // preserve only user xattrs (we cannot restore other types of xattrs)
+        if key.to_str().is_none_or(|s| !s.starts_with("user.")) {
+            continue;
+        }
+        let Some(value) = xattr::get(path, &key)? else {
+            continue;
+        };
+        let Ok(key_str) = key.into_string() else {
+            continue;
+        };
+        res.push((key_str, value));
+    }
+    Ok(res)
+}
+
+#[cfg(not(unix))]
+fn read_xattrs(
+    config: &file::Config<crate::DiodeSend>,
+    path: &path::Path,
+) -> Result<Vec<(String, Vec<u8>)>, file::Error> {
+    Ok(vec![])
 }

@@ -189,6 +189,7 @@ fn main() {
         static_watch: false,
         tls: args.tls,
         delete: false,
+        xattr: false,
         quarantine: args.quarantine,
         quarantine_rename: args.quarantine_rename,
     };

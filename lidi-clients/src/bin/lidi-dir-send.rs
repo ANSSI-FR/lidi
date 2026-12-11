@@ -79,6 +79,11 @@ once. If true, recurse and send files as they are found."
     delete: bool,
     #[clap(
         long,
+        help = "Preserve extended attributes on transferred files and directories"
+    )]
+    xattr: bool,
+    #[clap(
+        long,
         help = "Directory where to move in-flight file when an error occurs",
         value_name = "directory"
     )]
@@ -138,6 +143,7 @@ fn main() {
         static_watch: args.static_watch,
         tls: args.tls,
         delete: args.delete,
+        xattr: args.xattr,
         quarantine: args.quarantine,
         quarantine_rename: args.quarantine_rename,
     };

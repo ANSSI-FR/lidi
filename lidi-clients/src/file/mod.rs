@@ -44,6 +44,8 @@ pub struct Config<D> {
     /// TLS material for `tls:` connections.
     pub tls: crate::Tls,
     pub delete: bool,
+    /// Preserve extended attributes on transferred files and directories
+    pub xattr: bool,
     /// Directory where to move in-flight file when an error occurs
     pub quarantine: Option<path::PathBuf>,
     /// Pattern used to rename files sent in quarantine. Can include {filename} and {timestamp}

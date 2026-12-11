@@ -12,6 +12,9 @@ version = "0"
 default-features = false
 features = [ "std" ]
 
+[target.'cfg(unix)'.dependencies.xattr]
+version = "1"
+
 [dependencies.clap]
 version = "4"
 default-features = false

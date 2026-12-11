@@ -51,6 +51,11 @@ struct Args {
     hash: bool,
     #[clap(long, help = "Delete files after sending")]
     delete: bool,
+    #[clap(
+        long,
+        help = "Preserve extended attributes on transferred files and directories"
+    )]
+    xattr: bool,
     #[clap(flatten)]
     tls: lidi_clients::Tls,
     #[clap(
@@ -112,6 +117,7 @@ fn main() {
         watch: false,
         tls: args.tls,
         delete: args.delete,
+        xattr: args.xattr,
         static_watch: false,
         quarantine: args.quarantine,
         quarantine_rename: args.quarantine_rename,
