@@ -144,7 +144,7 @@ ones you want. For example, to build a minimal sender that only accepts plain
 TCP connections and only uses the <code class="docutils literal notranslate"><span class="pre">sendmmsg</span></code> UDP strategy:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>cargo<span class="w"> </span>build<span class="w"> </span>--release<span class="w"> </span>-p<span class="w"> </span>lidi-send<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--no-default-features<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--features<span class="w"> </span><span class="s2">&quot;command-line,from-tcp,heartbeat,send-mmsg&quot;</span>
+<span class="w">    </span>--features<span class="w"> </span><span class="s2">"command-line,from-tcp,heartbeat,send-mmsg"</span>
 </pre></div>
 </div>
 <p>To keep the defaults and only add an opt-in feature (for instance the mimalloc

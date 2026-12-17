@@ -122,6 +122,8 @@ Receiving files
              Path of Unix socket to accept Unix connections from lidi-receive
          --buffer-size <bytes>
              Size of client write buffer [default: 4194304]
+         --direct
+             Request file to be opened with O_DIRECT flag
          --hash
              Verify the hash of file content
          --max-files <max_files>

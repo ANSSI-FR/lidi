@@ -126,13 +126,13 @@ TCP data split:      n/a
 </pre></div>
 </div>
 <p>Some sysctl values need to be set (as root) on the receiver side to ensure kernel buffers are large enough to ensure no packet are lost. The value <cite>97536000</cite> is adequate for lidi defaults parameters. This value can be computed by multiplying the MTU on the UDP link (default is <cite>1500</cite>) by the number of packets per block (default is <cite>512</cite>), multiplied by <cite>127</cite> (constant value to ensure lidi can bufferize 127 blocks).</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>sysctl -w net.ipv4.udp_mem=&quot;97536000 97536000 97536000&quot;
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>sysctl -w net.ipv4.udp_mem="97536000 97536000 97536000"
 sysctl -w net.core.rmem_max=97536000
 sysctl -w net.ipv4.udp_rmem_min=97536000
 </pre></div>
 </div>
 <p>You can also set respective parameters on the sender side, but this is only required to achieve high throughput (above 2.5Gb/s).</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>sysctl -w net.ipv4.udp_mem=&quot;97536000 97536000 97536000&quot;
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>sysctl -w net.ipv4.udp_mem="97536000 97536000 97536000"
 sysctl -w net.core.wmem_max=97536000
 sysctl -w net.ipv4.udp_wmem_min=97536000
 </pre></div>
